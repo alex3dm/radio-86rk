@@ -214,7 +214,7 @@ export function run(code: number[], steps: number, data: Record<number, number> 
 - [ ] **Step 2: Написать падающие тесты арифметики и флагов**
 
 `tests/cpu_arith.test.ts` — минимум:
-- `MVI A,0x0F` / `ADI 0x01` → A=0x10, AC=1, C=0, Z=0, P=1 (0x10 — один бит).
+- `MVI A,0x0F` / `ADI 0x01` → A=0x10, AC=1, C=0, Z=0, P=0 (0x10 — один бит, чётность нечётная).
 - `MVI A,0xFF` / `ADI 0x01` → A=0x00, C=1, Z=1, AC=1.
 - `MVI A,0x00` / `SUI 0x01` → A=0xFF, C=1, S=1, AC=1.
 - `MVI A,0x80` / `ADD A` (A=0x80+0x80) → A=0x00, C=1, Z=1, AC=0, P=1.
