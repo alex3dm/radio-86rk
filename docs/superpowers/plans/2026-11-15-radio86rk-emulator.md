@@ -22,7 +22,7 @@
 - Клавиатура: матрица 8×8, активный низкий уровень; модификаторы Shift=0x20, Ctrl=0x40, РУС/ЛАТ=0x80 на порту C, тоже активный низкий.
 - Порта C: PC0 — выход на ленту, PC3 — выход РУС/ЛАТ, PC4 — вход с ленты, PC5–PC7 — модификаторы.
 - Лента: бит = 754 такта `!bit`, затем 754 такта `bit`, последний бит байта — 390 тактов. Блок: 256×0x00, 0xE6, start hi/lo, end hi/lo, данные, 0x00 0x00, 0xE6, checksum hi/lo. Checksum — 16-битная сумма байтов с переносом.
-- Команда загрузки с ленты в мониторе — **«И»** (код 0x49), не «Л». Смещение вводится после команды: `И 0000`.
+- Команда загрузки с ленты в мониторе — латинская **`I`** (код 0x49), в режиме ЛАТ; кириллическая «И» даёт другой код. Смещение вводится после команды: `I 0000`.
 - Форматы файлов: `.rk`/`.rkr`/`.gam` — необязательный 0xE6, start hi/lo, end hi/lo, данные (big-endian; лишние хвостовые байты игнорируются); `.bin` — сырой образ с 0x0000. Пользовательские `mon*.bin` отклоняются.
 - Ассеты в `public/rom` и `public/games`, загружаются локально; сетевых запросов в рантайме нет.
 - Источники ассетов и лицензии — в `ASSETS.md`; игра может быть заменена только с записью в `ASSETS.md`.
@@ -899,6 +899,7 @@ git commit -m "feat: drive the rk86 speaker from cpu inte"
 
 **Files:**
 - Modify: `src/core/tape.ts`, `src/core/machine.ts`
+- Create: `src/core/tape-encoder.ts`
 - Test: `tests/tape.test.ts`, `tests/tape-integration.test.ts`
 
 **Interfaces:**
@@ -906,8 +907,10 @@ git commit -m "feat: drive the rk86 speaker from cpu inte"
 - Produces:
 ```ts
 export function tapeBlock(program: Program): Uint8Array; // байты блока с лидером и суммой
+export function recordTape(rom: Uint8Array, program: Program, checksumOverride?: number): TapeEdge[];
 export class TapeDeck implements TapeLine {
-  load(program: Program): void;
+  load(program: Program): void;      // простой тайминг, для тестов/резерва
+  loadEdges(edges: TapeEdge[]): void; // точная волна монитора
   play(startTick: number): void;
   stop(): void;
   rewind(): void;
@@ -921,18 +924,18 @@ export class TapeDeck implements TapeLine {
 `tests/tape.test.ts`:
 - `tapeBlock(PITON)` начинается с 256 нулей, затем 0xE6, start hi/lo (0x11,0x00), end hi/lo (0x12,0xFF), 512 данных, 0x00 0x00, 0xE6, checksum hi/lo.
 - checksum = 16-битная сумма 512 байт; проверить на заранее посчитанном значении (получить в тесте независимым сложением).
-- декодер-симулятор приёмника монитора (функция в тесте, timing 42×26 и 24×26) декодирует `tapeBlock` обратно в те же байты для PITON и KLAD.
+- `TapeDeck.loadEdges` принимает список фронтов и корректно отдаёт уровень до первого фронта/после последнего.
 - `TapeDeck.levelAt`: до `play` — 0; после `play(1000)` первые 1000 тактов — 0, затем последовательность уровней; `stop()` — 0; `rewind()` + `play` снова с начала.
 
 - [ ] **Step 2: Написать падающий интеграционный тест**
 
 `tests/tape-integration.test.ts`:
 - загрузить `mon32.bin`, собрать `Machine` с `TapeDeck`;
-- `machine.boot()`; набрать «И 0000» (KeyB, пробел, Digit0×4, Enter) с удержанием по 2 кадра;
-- `deck.load(PITON); deck.play(machine.ticks);`
+- `const edges = recordTape(rom, program); deck.loadEdges(edges); deck.play(machine.ticks);` — точная волна, снятая с процедуры сохранения монитора;
+- `machine.boot()`; набрать `I 0000` (KeyI, пробел, Digit0×4, Enter) — латинская I, режим ЛАТ, с удержанием по 2 кадра;
 - крутить `runTicks(frameTicks())` до 12 000 000 тактов, пока `memory` на 0x1100…0x12FF не совпадёт с данными;
 - ожидать совпадение, отсутствие исключений, экран не пуст; таймаут теста 30 000 мс.
-- негативный сценарий: испортить checksum в `tapeBlock` → монитор завершает загрузку, печатает «?» и возвращается к приглашению (не зависает). Данные в памяти при этом уже загружены — это поведение монитора, а не ошибка эмулятора.
+- негативный сценарий: `recordTape(rom, program, wrongChecksum)` → монитор загружает данные, печатает «?» и возвращается к приглашению (не зависает). Данные в памяти при этом уже загружены — это поведение монитора, а не ошибка эмулятора.
 
 - [ ] **Step 3: Убедиться, что тесты падают**
 
@@ -943,17 +946,19 @@ Expected: FAIL — `TapeDeck`/`tapeBlock` нет.
 
 `tapeBlock`: лидер 256×0, sync 0xE6, start/end (hi/lo), данные, 0x00 0x00, 0xE6, checksum (hi/lo).
 
-`TapeDeck`: при `load` строит массив фронтов `{tick, level}` относительно старта воспроизведения: для каждого бита (MSB→LSB) фронт `!bit` на 754 такта, затем `bit` на 754 (последний бит байта — 390). `levelAt(tick)`: 0 до старта/после конца, иначе бинарный поиск/указатель. `play(startTick)` запоминает старт; `stop()` и `rewind()` сбрасывают.
+`recordTape(rom, program, checksumOverride?)`: запускает собственную процедуру сохранения монитора (0xFB49) на отдельной Machine, кладёт программу в ОЗУ, задаёт HL/DE/BC, крутит до 0xFACE и снимает фронты PC0 с тактовыми метками. Это источник боевой волны для кассеты.
+
+`TapeDeck`: играет список фронтов `{tick, level}`; в v1 использует `loadEdges` с фронтами, снятыми процедурой сохранения монитора (`src/core/tape-encoder.ts`, `recordTape`). Простой `tapeBlock` остаётся для проверки структуры и как резервный формат. `levelAt(tick)`: 0 до старта/после конца, иначе бинарный поиск/указатель. `play(startTick)` запоминает старт; `stop()` и `rewind()` сбрасывают.
 
 - [ ] **Step 5: Прогнать тесты**
 
 Run: `npm test -- tests/tape.test.ts tests/tape-integration.test.ts`
-Expected: PASS. Если монитор не видит синхронизацию — проверить длительности (754/390) и порядок байтов.
+Expected: PASS. Если монитор не видит синхронизацию — сверить снятую волну с `recordTape` и порядок байтов.
 
 - [ ] **Step 6: Коммит**
 
 ```bash
-git add src/core/tape.ts src/core/machine.ts tests/tape.test.ts tests/tape-integration.test.ts
+git add src/core/tape.ts src/core/tape-encoder.ts src/core/machine.ts tests/tape.test.ts tests/tape-integration.test.ts
 git commit -m "feat(tape): encode rk86 signal and load via the monitor"
 ```
 
@@ -971,9 +976,9 @@ git commit -m "feat(tape): encode rk86 signal and load via the monitor"
 
 - [ ] **Step 1: Добавить панель «Кассета»**
 
-В App: `const tape = new TapeDeck();` передать в `new Machine(rom, { tape, speaker })`. Панель:
+В App: `const tape = new TapeDeck();` передать в `new Machine(rom, { tape, speaker })`. При «Вставить» вызывать `recordTape(rom, program)` и `tape.loadEdges(edges)` (с индикатором «запись на ленту…»), затем «Пуск». Панель:
 кнопки «Вставить» (load выбранного файла/игры), «Пуск» (`tape.play(machine.ticks)`), «Стоп», «В начало», индикатор состояния; подсказка:
-> В мониторе наберите `И 0000`, Enter, затем нажмите «Пуск».
+> В мониторе наберите `I 0000`, Enter, затем нажмите «Пуск».
 
 Выбор файла для кассеты — из пяти игр или загруженного файла (общий state с «Открыть файл»). Не автоматизировать ввод команды.
 
@@ -999,7 +1004,7 @@ Expected: сборка без ошибок.
 2. Клик по экрану, ввести несколько букв — эхо в мониторе; Shift/Ctrl/РУС-ЛАТ не залипают; после переключения вкладки клавиши отпущены.
 3. «Клад» — игра запускается, управление работает; «Сброс» возвращает монитор.
 4. Перетащить `KLAD.RK` на страницу — игра запускается; `mon32.bin` отклоняется с сообщением.
-5. Кассета: «Вставить» PITON, в мониторе `И 0000`, Enter, «Пуск» — монитор показывает загрузку и адреса; после загрузки экран не пуст.
+5. Кассета: «Вставить» PITON, в мониторе `I 0000`, Enter, «Пуск» — монитор показывает загрузку и адреса; после загрузки экран не пуст.
 6. Звук: включить, запустить игру со звуком, выключить кнопкой; при скрытой вкладке звук останавливается.
 7. Масштабирование окна: пиксели чёткие, целочисленный масштаб.
 8. `npm run preview` — production-сборка работает так же.

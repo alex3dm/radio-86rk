@@ -108,7 +108,7 @@ export class App {
             Backspace, Tab, Space. F1–F4 — Ф1–Ф4, F5 — АП2, F6 — <code>*</code>/<code>:</code>,
             F7 — <code>@</code>/<code>Ю</code>, F8 — домой, F9 — очистка, F10 — РУС/ЛАТ.</p>
             <p>Загрузка файлов: кнопка «Открыть файл» или перетаскивание на страницу.
-            Лента: в мониторе наберите <code>И 0000</code>, Enter, затем запустите кассету.</p>
+            Лента: в мониторе наберите латинскую <code>I 0000</code> (режим ЛАТ), Enter, затем запустите кассету.</p>
           </div>
         </details>
         <input class="file-input" type="file" accept=".rk,.rkr,.gam,.bin" hidden />
