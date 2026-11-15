@@ -631,10 +631,10 @@ describe("monitor boot", () => {
     const machine = new Machine(rom);
     machine.boot();
     const frame = decodeScreen(machine.memory, machine.crtc, machine.dma);
-    const row0 = frame.cells.slice(0, 10).map((c) => c.char);
-    expect(String.fromCharCode(...row0)).toBe("radio-86rk");
-    const row1 = frame.cells.slice(78, 81).map((c) => c.char);
-    expect(String.fromCharCode(...row1)).toBe("-->");
+    const title = frame.cells.slice(3 * 78 + 8, 3 * 78 + 18).map((c) => c.char);
+    expect(String.fromCharCode(...title)).toBe("radio-86rk");
+    const prompt = frame.cells.slice(4 * 78 + 8, 4 * 78 + 11).map((c) => c.char);
+    expect(String.fromCharCode(...prompt)).toBe("-->");
     expect(machine.crtc.charsPerRow).toBe(78);
     expect(machine.crtc.rows).toBe(30);
     expect(machine.dma.base).toBe(0x76d0);
@@ -654,7 +654,7 @@ Expected: FAIL — `Machine`/`Memory` нет; затем после реализ
 
 `Memory`: `Uint8Array(0x10000)` под ОЗУ, отдельный `Uint8Array` ПЗУ; `read` с оверлеем; `readRom(addr) = rom[addr & 0x7FF]`; `reset()` обнуляет ОЗУ и ставит overlay=true.
 
-`Machine`: маршрутизация из спеки §5.3; если `tape` не передан, использовать `NULL_TAPE`. Важно: `read(0x8000–0xBFFF)` вызывает `ppi.read(addr & 3, this.ticks)`, `read(0xC000–0xDFFF)` — `crtc.read(addr & 1, this.ticks, this.frameTicks())`; иначе ППА не увидит уровень ленты и модификаторы. `step()`: сохранить `wasIff`, выполнить команду, добавить такты, снять оверлей после первой команды, при смене iff вызвать `speaker.setLevel(iff ? 1 : 0, ticks)`. `frameTicks()`: `(chars+hrtc)*(rows+vrtcRows)*charHeight / (8_000_000/6) * 1_780_000`, округлить; до инициализации ВГ75 — 35 600. `runTicks(n)`: до `ticks+n`, при `halted` досрочно завершить. `boot()`: `reset(); runTicks(3 * frameTicks());`.
+`Machine`: маршрутизация из спеки §5.3; если `tape` не передан, использовать `NULL_TAPE`. Важно: `read(0x8000–0xBFFF)` вызывает `ppi.read(addr & 3, this.ticks)`, `read(0xC000–0xDFFF)` — `crtc.read(addr & 1, this.ticks, this.frameTicks())`; иначе ППА не увидит уровень ленты и модификаторы. `step()`: сохранить `wasIff`, выполнить команду, добавить такты, снять оверлей после первой команды, при смене iff вызвать `speaker.setLevel(iff ? 1 : 0, ticks)`. `frameTicks()`: `(chars+hrtc)*(rows+vrtcRows)*charHeight / (8_000_000/6) * 1_780_000`, округлить; до инициализации ВГ75 — 35 600. `runTicks(n)`: до `ticks+n`, при `halted` досрочно завершить. `boot()`: `reset(); runTicks(10 * frameTicks());` — монитор сначала очищает 2341 знакоместо, трёх кадров не хватает.
 
 `src/core/sound.ts`: интерфейс `SpeakerSink` и `NullSpeaker` (пустой `setLevel`).
 
