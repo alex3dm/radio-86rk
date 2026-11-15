@@ -29,6 +29,7 @@ export class Machine implements CpuBus {
   ticks = 0;
 
   private firstStep = true;
+  private speakerLevel: 0 | 1 = 0;
 
   constructor(rom: Uint8Array, options: MachineOptions = {}) {
     this.memory = new Memory(rom);
@@ -64,7 +65,13 @@ export class Machine implements CpuBus {
     this.cpu.reset();
     this.ticks = 0;
     this.firstStep = true;
-    this.speaker.setLevel(0, 0);
+    this.setSpeakerLevel(0, 0);
+  }
+
+  private setSpeakerLevel(level: 0 | 1, tick: number): void {
+    if (this.speakerLevel === level) return;
+    this.speakerLevel = level;
+    this.speaker.setLevel(level, tick);
   }
 
   step(): number {
@@ -75,7 +82,7 @@ export class Machine implements CpuBus {
       this.memory.overlay = false;
       this.firstStep = false;
     }
-    if (this.cpu.iff !== wasIff) this.speaker.setLevel(this.cpu.iff ? 1 : 0, this.ticks);
+    if (this.cpu.iff !== wasIff) this.setSpeakerLevel(this.cpu.iff ? 1 : 0, this.ticks);
     return ticks;
   }
 

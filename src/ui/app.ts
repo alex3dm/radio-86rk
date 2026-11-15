@@ -5,6 +5,7 @@ import { GAMES } from "../games";
 import { isRomImage, readFile as readFileBytes } from "./file-actions";
 import { KeyboardUi } from "./keyboard-ui";
 import { CanvasRenderer } from "./renderer";
+import { WebAudioSpeaker } from "./web-audio";
 
 const CPU_HZ = 1_780_000;
 const SCREEN_WIDTH = 468;
@@ -24,6 +25,7 @@ function baseUrl(): string {
 export class App {
   private machine?: Machine;
   private renderer?: CanvasRenderer;
+  private speaker?: WebAudioSpeaker;
   private canvas!: HTMLCanvasElement;
   private screenWrap!: HTMLElement;
   private statusEl!: HTMLElement;
@@ -47,7 +49,9 @@ export class App {
         fetchBytes(`${baseUrl()}rom/mon32.bin`),
         fetchBytes(`${baseUrl()}rom/rk_font.bin`),
       ]);
-      const machine = new Machine(rom);
+      const speaker = new WebAudioSpeaker();
+      this.speaker = speaker;
+      const machine = new Machine(rom, { speaker });
       this.machine = machine;
       this.renderer = new CanvasRenderer(this.canvas, new Font(fontBytes));
       new KeyboardUi(this.canvas, machine.keyboard, () => this.updateState()).attach();
@@ -59,8 +63,13 @@ export class App {
       this.setStatus("Монитор загружен. Клик по экрану — захват клавиатуры.");
       this.installLoop();
       window.addEventListener("resize", () => this.fitCanvas());
+      const unlock = () => speaker.unlock();
+      window.addEventListener("pointerdown", unlock, { once: true });
+      window.addEventListener("keydown", unlock, { once: true });
       document.addEventListener("visibilitychange", () => {
         this.lastTime = 0;
+        if (document.hidden) speaker.suspend();
+        else speaker.resume();
         this.updateState();
       });
     } catch (error) {
@@ -193,6 +202,7 @@ export class App {
   private toggleSound(): void {
     this.soundOn = !this.soundOn;
     this.soundButton.setAttribute("aria-pressed", String(this.soundOn));
+    this.speaker?.setEnabled(this.soundOn);
     this.setStatus(this.soundOn ? "Звук включён." : "Звук выключен.");
   }
 
