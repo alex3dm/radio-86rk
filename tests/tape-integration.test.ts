@@ -49,6 +49,18 @@ describe("tape loading through the monitor", () => {
     const nonBlank = machine.screen().cells.filter((cell) => cell.char !== 0).length;
     expect(nonBlank).toBeGreaterThan(0);
     expect(machine.screen().cells.some((cell) => cell.char === 0x3f)).toBe(false);
+
+    // The monitor only loads; it does not auto-run. G <start> starts the game.
+    const address = program.start.toString(16).toUpperCase().padStart(4, "0");
+    press(machine, "KeyG");
+    press(machine, "Space");
+    for (const digit of address) press(machine, `Digit${digit}`);
+    press(machine, "Enter");
+    machine.runTicks(5 * machine.frameTicks());
+    const text = machine.screen().cells
+      .map((cell) => (cell.char >= 0x20 && cell.char < 0x7f ? String.fromCharCode(cell.char) : " "))
+      .join("");
+    expect(text).toContain("piton");
   }, 30_000);
 
   it("loads PITON with I and Enter only (offset defaults to zero)", () => {

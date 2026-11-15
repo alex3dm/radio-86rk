@@ -148,6 +148,10 @@ export class TapeDeck implements TapeLine {
     this.cursor = 0;
   }
 
+  isFinished(tick: number): boolean {
+    return this.playing && tick - this.startTick >= this.duration;
+  }
+
   levelAt(tick: number): 0 | 1 {
     if (!this.playing) return 0;
     const relative = tick - this.startTick;

@@ -61,6 +61,17 @@ describe("tape deck", () => {
     expect(deck.levelAt(300)).toBe(0);
   });
 
+  it("knows when playback has finished", () => {
+    const deck = new TapeDeck();
+    deck.loadEdges([
+      { tick: 0, level: 1 },
+      { tick: 100, level: 0 },
+    ]);
+    deck.play(1000);
+    expect(deck.isFinished(1000)).toBe(false);
+    expect(deck.isFinished(1000 + 100 + 20_000)).toBe(true);
+  });
+
   it("rewinds to the start", () => {
     const deck = new TapeDeck();
     deck.load(program("PITON.GAM"));
