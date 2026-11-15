@@ -654,7 +654,7 @@ Expected: FAIL — `Machine`/`Memory` нет; затем после реализ
 
 `Memory`: `Uint8Array(0x10000)` под ОЗУ, отдельный `Uint8Array` ПЗУ; `read` с оверлеем; `readRom(addr) = rom[addr & 0x7FF]`; `reset()` обнуляет ОЗУ и ставит overlay=true.
 
-`Machine`: маршрутизация из спеки §5.3; если `tape` не передан, использовать `NULL_TAPE`. `step()`: сохранить `wasIff`, выполнить команду, добавить такты, снять оверлей после первой команды, при смене iff вызвать `speaker.setLevel(iff ? 1 : 0, ticks)`. `frameTicks()`: `(chars+hrtc)*(rows+vrtcRows)*charHeight / (8_000_000/6) * 1_780_000`, округлить; до инициализации ВГ75 — 35 600. `runTicks(n)`: до `ticks+n`, при `halted` досрочно завершить. `boot()`: `reset(); runTicks(3 * frameTicks());`.
+`Machine`: маршрутизация из спеки §5.3; если `tape` не передан, использовать `NULL_TAPE`. Важно: `read(0x8000–0xBFFF)` вызывает `ppi.read(addr & 3, this.ticks)`, `read(0xC000–0xDFFF)` — `crtc.read(addr & 1, this.ticks, this.frameTicks())`; иначе ППА не увидит уровень ленты и модификаторы. `step()`: сохранить `wasIff`, выполнить команду, добавить такты, снять оверлей после первой команды, при смене iff вызвать `speaker.setLevel(iff ? 1 : 0, ticks)`. `frameTicks()`: `(chars+hrtc)*(rows+vrtcRows)*charHeight / (8_000_000/6) * 1_780_000`, округлить; до инициализации ВГ75 — 35 600. `runTicks(n)`: до `ticks+n`, при `halted` досрочно завершить. `boot()`: `reset(); runTicks(3 * frameTicks());`.
 
 `src/core/sound.ts`: интерфейс `SpeakerSink` и `NullSpeaker` (пустой `setLevel`).
 
