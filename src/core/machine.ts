@@ -27,6 +27,7 @@ export class Machine implements CpuBus {
   readonly tape: TapeLine;
   readonly speaker: SpeakerSink;
   ticks = 0;
+  onBeforeStep: ((machine: Machine) => void) | null = null;
 
   private firstStep = true;
   private speakerLevel: 0 | 1 = 0;
@@ -65,6 +66,7 @@ export class Machine implements CpuBus {
     this.cpu.reset();
     this.ticks = 0;
     this.firstStep = true;
+    this.onBeforeStep = null;
     this.setSpeakerLevel(0, 0);
   }
 
@@ -75,6 +77,7 @@ export class Machine implements CpuBus {
   }
 
   step(): number {
+    this.onBeforeStep?.(this);
     const wasIff = this.cpu.iff;
     const ticks = this.cpu.step();
     this.ticks += ticks;

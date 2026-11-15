@@ -47,6 +47,48 @@ describe("tape loading through the monitor", () => {
     expect(complete).toBe(true);
     const nonBlank = machine.screen().cells.filter((cell) => cell.char !== 0).length;
     expect(nonBlank).toBeGreaterThan(0);
+    expect(machine.screen().cells.some((cell) => cell.char === 0x3f)).toBe(false);
+  }, 30_000);
+
+  it("loads PITON with I and Enter only (offset defaults to zero)", () => {
+    const program = parseProgram("PITON.GAM", pitonBytes);
+    const deck = new TapeDeck();
+    deck.loadEdges(recordTape(rom, program));
+    const machine = new Machine(rom, { tape: deck });
+    machine.boot();
+    deck.play(machine.ticks);
+    press(machine, "KeyI");
+    press(machine, "Enter");
+
+    let complete = false;
+    for (let i = 0; i < 300 && !complete; i += 1) {
+      machine.runTicks(50_000);
+      complete = loaded(machine, program.start, program.data);
+    }
+    expect(complete).toBe(true);
+  }, 30_000);
+
+  it("starts the cassette when the monitor enters the read routine", () => {
+    const program = parseProgram("PITON.GAM", pitonBytes);
+    const deck = new TapeDeck();
+    deck.loadEdges(recordTape(rom, program));
+    const machine = new Machine(rom, { tape: deck });
+    machine.boot();
+    machine.onBeforeStep = (current) => {
+      if (current.cpu.pc !== 0xfb9c) return;
+      current.onBeforeStep = null;
+      deck.play(current.ticks);
+    };
+    press(machine, "KeyI");
+    press(machine, "Enter");
+
+    let complete = false;
+    for (let i = 0; i < 300 && !complete; i += 1) {
+      machine.runTicks(50_000);
+      complete = loaded(machine, program.start, program.data);
+    }
+    expect(complete).toBe(true);
+    expect(machine.screen().cells.some((cell) => cell.char === 0x3f)).toBe(false);
   }, 30_000);
 
   it("survives a bad checksum and prints a question mark", () => {

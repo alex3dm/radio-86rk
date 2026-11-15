@@ -92,7 +92,7 @@ function buildEdges(bytes: Uint8Array): { edges: TapeEdge[]; duration: number } 
       tick += bit === 0 ? LAST_SECOND_TICKS : SECOND_HALF_TICKS;
     }
   }
-  return { edges, duration: tick };
+  return { edges, duration: tick + 20_000 };
 }
 
 export class TapeDeck implements TapeLine {
@@ -116,7 +116,7 @@ export class TapeDeck implements TapeLine {
   /** Loads an edge list captured from the monitor's own save routine. */
   loadEdges(edges: TapeEdge[]): void {
     this.edges = edges.slice();
-    this.duration = edges.length ? edges[edges.length - 1].tick + 1 : 0;
+    this.duration = edges.length ? edges[edges.length - 1].tick + 20_000 : 0;
     this.rewind();
   }
 

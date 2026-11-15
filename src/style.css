@@ -202,3 +202,42 @@ code {
   padding: 6px 11px;
   font-size: 12px;
 }
+
+.cassette {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.cassette-label {
+  margin-right: 2px;
+}
+
+.cassette select {
+  background: #1b1d21;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.cassette button {
+  padding: 6px 11px;
+  font-size: 12px;
+}
+
+.tape-status {
+  color: #9fb3a4;
+}
+
+.cassette-hint {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+}

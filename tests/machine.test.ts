@@ -63,6 +63,14 @@ describe("machine bus", () => {
     expect(machine.cpu.halted).toBe(true);
   });
 
+  it("calls onBeforeStep with the current pc", () => {
+    const machine = new Machine(makeRom());
+    const pcs: number[] = [];
+    machine.onBeforeStep = (m) => pcs.push(m.cpu.pc);
+    machine.step();
+    expect(pcs).toEqual([0]);
+  });
+
   it("computes the frame length from the crtc registers", () => {
     const machine = new Machine(makeRom());
     expect(machine.frameTicks()).toBe(35600);

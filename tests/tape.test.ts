@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseProgram, TapeDeck, tapeBlock } from "../src/core/tape";
+import { recordTape } from "../src/core/tape-encoder";
+
+const rom = new Uint8Array(readFileSync(new URL("../public/rom/mon32.bin", import.meta.url)));
 
 const asset = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../public/games/${name}`, import.meta.url)));
@@ -70,3 +73,4 @@ describe("tape deck", () => {
     expect(deck.levelAt(0)).toBe(first);
   });
 });
+

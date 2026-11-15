@@ -51,3 +51,4 @@ export function recordTape(rom: Uint8Array, program: Program, checksumOverride?:
 
   return edges;
 }
+
