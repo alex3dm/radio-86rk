@@ -58,10 +58,22 @@ export interface TapeEdge {
   level: 0 | 1;
 }
 
+export function rk86Checksum(data: Uint8Array): number {
+  let low = 0;
+  let high = 0;
+  for (let index = 0; index < data.length; index += 1) {
+    const byte = data[index];
+    const sum = low + byte;
+    low = sum & 0xff;
+    const carry = sum > 0xff ? 1 : 0;
+    if (index < data.length - 1) high = (high + byte + carry) & 0xff;
+  }
+  return (high << 8) | low;
+}
+
 export function tapeBlock(program: Program): Uint8Array {
   const data = program.data;
-  let checksum = 0;
-  for (const byte of data) checksum = (checksum + byte) & 0xffff;
+  const checksum = rk86Checksum(data);
 
   const block = new Uint8Array(LEADER_BYTES + 1 + 4 + data.length + 2 + 1 + 2);
   let offset = LEADER_BYTES;

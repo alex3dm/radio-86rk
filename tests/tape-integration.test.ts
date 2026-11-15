@@ -45,6 +45,7 @@ describe("tape loading through the monitor", () => {
     }
 
     expect(complete).toBe(true);
+    machine.runTicks(3_000_000);
     const nonBlank = machine.screen().cells.filter((cell) => cell.char !== 0).length;
     expect(nonBlank).toBeGreaterThan(0);
     expect(machine.screen().cells.some((cell) => cell.char === 0x3f)).toBe(false);
@@ -66,6 +67,8 @@ describe("tape loading through the monitor", () => {
       complete = loaded(machine, program.start, program.data);
     }
     expect(complete).toBe(true);
+    machine.runTicks(3_000_000);
+    expect(machine.screen().cells.some((cell) => cell.char === 0x3f)).toBe(false);
   }, 30_000);
 
   it("starts the cassette when the monitor enters the read routine", () => {
@@ -88,6 +91,7 @@ describe("tape loading through the monitor", () => {
       complete = loaded(machine, program.start, program.data);
     }
     expect(complete).toBe(true);
+    machine.runTicks(3_000_000);
     expect(machine.screen().cells.some((cell) => cell.char === 0x3f)).toBe(false);
   }, 30_000);
 

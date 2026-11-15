@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseProgram, TapeDeck, tapeBlock } from "../src/core/tape";
+import { parseProgram, rk86Checksum, TapeDeck, tapeBlock } from "../src/core/tape";
 import { recordTape } from "../src/core/tape-encoder";
 
 const rom = new Uint8Array(readFileSync(new URL("../public/rom/mon32.bin", import.meta.url)));
@@ -29,8 +29,7 @@ describe("tape block", () => {
     expect(block[block.length - 4]).toBe(0x00);
     expect(block[block.length - 3]).toBe(0xe6);
 
-    let sum = 0;
-    for (const byte of source.data) sum = (sum + byte) & 0xffff;
+    const sum = rk86Checksum(source.data);
     expect(block[block.length - 2]).toBe(sum >> 8);
     expect(block[block.length - 1]).toBe(sum & 0xff);
   });

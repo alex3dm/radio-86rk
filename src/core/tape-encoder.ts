@@ -1,14 +1,8 @@
 import { Machine } from "./machine";
-import type { Program, TapeEdge } from "./tape";
+import { rk86Checksum, type Program, type TapeEdge } from "./tape";
 
 const ENTRY_OUTBLOCK = 0xfb49;
 const ENTRY_VIDEO = 0xface;
-
-function checksum(data: Uint8Array): number {
-  let sum = 0;
-  for (const byte of data) sum = (sum + byte) & 0xffff;
-  return sum;
-}
 
 /**
  * Records a program with the monitor's own save routine and returns the
@@ -20,7 +14,7 @@ export function recordTape(rom: Uint8Array, program: Program, checksumOverride?:
   machine.boot();
   machine.memory.load(program.start, program.data);
 
-  const sum = checksumOverride ?? checksum(program.data);
+  const sum = checksumOverride ?? rk86Checksum(program.data);
   machine.cpu.h = (program.start >> 8) & 0xff;
   machine.cpu.l = program.start & 0xff;
   machine.cpu.d = (program.end >> 8) & 0xff;

@@ -309,7 +309,7 @@ export class Cpu8080 {
     if ((opcode & 0xc7) === 0x06) {
       const index = (opcode >> 3) & 0x07;
       this.setReg(index, this.fetch());
-      return 7;
+      return index === 6 ? 10 : 7;
     }
 
     switch (opcode) {
@@ -423,13 +423,13 @@ export class Cpu8080 {
       const destination = (opcode >> 3) & 0x07;
       const source = opcode & 0x07;
       this.setReg(destination, this.getReg(source));
-      return 5;
+      return destination === 6 || source === 6 ? 7 : 5;
     }
 
     if (opcode >= 0x80 && opcode <= 0xbf) {
       const source = this.getReg(opcode & 0x07);
       this.alu((opcode >> 3) & 0x07, source);
-      return 4;
+      return (opcode & 0x07) === 6 ? 7 : 4;
     }
 
     switch (opcode) {
@@ -557,7 +557,7 @@ export class Cpu8080 {
         this.pc = target;
         return 10;
       }
-      return 6;
+      return 10;
     }
 
     if ((opcode & 0xc7) === 0xc4) {

@@ -71,6 +71,22 @@ describe("machine bus", () => {
     expect(pcs).toEqual([0]);
   });
 
+  it("reads DMA video bytes through the bus outside RAM", () => {
+    const machine = new Machine(makeRom());
+    machine.write(0xc001, 0x00);
+    for (const value of [0x03, 0x01, 0x09, 0x93]) machine.write(0xc000, value);
+    machine.write(0xe008, 0x80);
+    machine.write(0xe004, 0xff);
+    machine.write(0xe004, 0x7f);
+    machine.write(0xe005, 0x01);
+    machine.write(0xe005, 0x00);
+    machine.memory.write(0x7fff, 0x41);
+    machine.write(0x8000, 0x5a);
+    const frame = machine.screen();
+    expect(frame.cells[0].char).toBe(0x41);
+    expect(frame.cells[1].char).toBe(0x5a);
+  });
+
   it("computes the frame length from the crtc registers", () => {
     const machine = new Machine(makeRom());
     expect(machine.frameTicks()).toBe(35600);

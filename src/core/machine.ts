@@ -132,6 +132,6 @@ export class Machine implements CpuBus {
   }
 
   screen() {
-    return decodeScreen(this.memory, this.crtc, this.dma);
+    return decodeScreen(this, this.crtc, this.dma);
   }
 }
