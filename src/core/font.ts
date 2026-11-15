@@ -1,0 +1,20 @@
+export class Font {
+  private readonly data: Uint8Array;
+
+  constructor(bytes: Uint8Array) {
+    this.data = bytes.slice(0, 2048);
+  }
+
+  rows(code: number, bank = 0): Uint8Array {
+    const offset = (bank * 128 + (code & 0x7f)) * 8;
+    const rows = new Uint8Array(8);
+    for (let y = 0; y < 8; y += 1) rows[y] = ~this.data[offset + y] & 0xff;
+    return rows;
+  }
+
+  pixel(code: number, x: number, y: number, bank = 0): boolean {
+    if (x < 0 || x > 5 || y < 0 || y > 7) return false;
+    const offset = (bank * 128 + (code & 0x7f)) * 8 + y;
+    return ((~this.data[offset] & 0xff) >> (7 - x)) & 1 ? true : false;
+  }
+}
