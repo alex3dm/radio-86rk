@@ -1,3 +1,4 @@
+// Glyphs are 6 pixels wide in bits 5..0 of each row; bits 7..6 are padding.
 export class Font {
   private readonly data: Uint8Array;
 
