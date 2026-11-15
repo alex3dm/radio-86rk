@@ -5,6 +5,7 @@ import { Keyboard } from "./keyboard";
 import { Memory } from "./memory";
 import { NULL_TAPE, Ppi8255, type TapeLine } from "./ppi8255";
 import { decodeScreen } from "./screen";
+import type { Program } from "./tape";
 import { NullSpeaker, type SpeakerSink } from "./sound";
 
 export interface MachineOptions {
@@ -96,6 +97,20 @@ export class Machine implements CpuBus {
       return Math.round((charClocks / CHAR_CLOCK_HZ) * CPU_HZ);
     }
     return DEFAULT_FRAME_TICKS;
+  }
+
+  loadProgram(program: Program): void {
+    const end = program.start + program.data.length;
+    if (program.data.length === 0) throw new Error("пустая программа");
+    if (end > 0x8000) {
+      throw new Error(
+        `программа не помещается в ОЗУ: 0x${program.start.toString(16).toUpperCase()}..0x${(end - 1).toString(16).toUpperCase()} (ОЗУ до 0x7FFF)`,
+      );
+    }
+    this.memory.load(program.start, program.data);
+    this.memory.overlay = false;
+    this.cpu.pc = program.entry & 0xffff;
+    this.cpu.halted = false;
   }
 
   boot(): void {

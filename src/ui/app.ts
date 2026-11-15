@@ -1,5 +1,8 @@
 import { Font } from "../core/font";
 import { Machine } from "../core/machine";
+import { parseProgram } from "../core/tape";
+import { GAMES } from "../games";
+import { isRomImage, readFile as readFileBytes } from "./file-actions";
 import { KeyboardUi } from "./keyboard-ui";
 import { CanvasRenderer } from "./renderer";
 
@@ -77,6 +80,10 @@ export class App {
             <button type="button" data-action="pause">Пауза</button>
           </div>
         </header>
+        <section class="games">
+          <span class="games-label">Игры:</span>
+          ${GAMES.map((game) => `<button type="button" data-game="${game.id}">${game.title}</button>`).join("")}
+        </section>
         <main class="screen-wrap">
           <canvas class="screen" width="${SCREEN_WIDTH}" height="${SCREEN_HEIGHT}" tabindex="0"></canvas>
           <p class="focus-hint">Клик по экрану — захват клавиатуры</p>
@@ -115,12 +122,56 @@ export class App {
       const file = this.fileInput.files?.[0];
       if (file) void this.readFile(file);
     });
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("[data-game]")) {
+      button.addEventListener("click", () => void this.loadBundledGame(button.dataset.game ?? ""));
+    }
+    window.addEventListener("dragover", (event) => event.preventDefault());
+    window.addEventListener("drop", (event) => {
+      event.preventDefault();
+      const file = event.dataTransfer?.files?.[0];
+      if (file) void this.readFile(file);
+    });
   }
 
   private async readFile(file: File): Promise<void> {
-    const bytes = new Uint8Array(await file.arrayBuffer());
-    this.pendingFile = { name: file.name, bytes };
-    this.setStatus(`Файл: ${file.name} (${bytes.length} байт)`);
+    try {
+      const { name, bytes } = await readFileBytes(file);
+      this.loadProgram(name, bytes);
+    } catch (error) {
+      this.setStatus(`Ошибка: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private async loadBundledGame(id: string): Promise<void> {
+    const game = GAMES.find((item) => item.id === id);
+    if (!game) return;
+    try {
+      const bytes = await fetchBytes(`${baseUrl()}games/${game.file}`);
+      this.loadProgram(game.file, bytes, game.title);
+    } catch (error) {
+      this.setStatus(`Ошибка: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
+  private loadProgram(name: string, bytes: Uint8Array, title?: string): void {
+    if (!this.machine || !this.renderer) return;
+    try {
+      if (isRomImage(name)) throw new Error("это образ ПЗУ, а не программа");
+      const program = parseProgram(name, bytes);
+      this.machine.boot();
+      this.machine.loadProgram(program);
+      this.pendingFile = { name, bytes };
+      this.paused = false;
+      this.pauseButton.textContent = "Пауза";
+      this.accumulator = 0;
+      this.lastTime = 0;
+      this.renderer.draw(this.machine);
+      this.canvas.focus();
+      this.updateState();
+      this.setStatus(title ? `Запущено: ${title} (${name})` : `Запущено: ${name}`);
+    } catch (error) {
+      this.setStatus(`Ошибка: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   private reset(): void {
