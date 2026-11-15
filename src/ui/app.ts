@@ -1,6 +1,6 @@
 import { Font } from "../core/font";
 import { Machine } from "../core/machine";
-import { parseProgram, TapeDeck, type Program } from "../core/tape";
+import { parseProgram, rk86Checksum, TapeDeck, type Program } from "../core/tape";
 import { recordTape } from "../core/tape-encoder";
 import { GAMES } from "../games";
 import { isRomImage, readFile as readFileBytes } from "./file-actions";
@@ -18,6 +18,15 @@ async function fetchBytes(url: string): Promise<Uint8Array> {
   return new Uint8Array(await response.arrayBuffer());
 }
 
+function keyCodeFor(char: string): string | null {
+  if (char === " ") return "Space";
+  if (char >= "0" && char <= "9") return `Digit${char}`;
+  const upper = char.toUpperCase();
+  if (upper === "G") return "KeyG";
+  if (upper >= "A" && upper <= "F") return `Key${upper}`;
+  return null;
+}
+
 function baseUrl(): string {
   const base = import.meta.env.BASE_URL;
   return base.endsWith("/") ? base : `${base}/`;
@@ -32,6 +41,8 @@ export class App {
   private currentProgram: Program | null = null;
   private tapeRecorded = false;
   private tapeArmed = false;
+  private tapeProgram: Program | null = null;
+  private tapeWasPlaying = false;
   private canvas!: HTMLCanvasElement;
   private screenWrap!: HTMLElement;
   private statusEl!: HTMLElement;
@@ -41,6 +52,7 @@ export class App {
   private fileInput!: HTMLInputElement;
   private tapeSelect!: HTMLSelectElement;
   private tapeStatusEl!: HTMLElement;
+  private runButton!: HTMLButtonElement;
   private paused = false;
   private soundOn = true;
   private lastTime = 0;
@@ -113,10 +125,11 @@ export class App {
           </select>
           <button type="button" data-tape="insert">Вставить</button>
           <button type="button" data-tape="play">Пуск</button>
+          <button type="button" data-tape="run" disabled>Запустить</button>
           <button type="button" data-tape="stop">Стоп</button>
           <button type="button" data-tape="rewind">В начало</button>
           <span class="tape-status" data-tape-status></span>
-          <p class="cassette-hint">Нажмите «Пуск», затем наберите латинскую <code>I</code> и Enter. Лента начнётся, когда монитор начнёт читать.</p>
+          <p class="cassette-hint">Нажмите «Пуск», затем наберите латинскую <code>I</code> и Enter. После загрузки монитор печатает три числа (start, end, сумма); нажмите «Запустить» или наберите <code>G</code> и start.</p>
         </section>
         <main class="screen-wrap">
           <canvas class="screen" width="${SCREEN_WIDTH}" height="${SCREEN_HEIGHT}" tabindex="0"></canvas>
@@ -133,7 +146,9 @@ export class App {
             Backspace, Tab, Space. F1–F4 — Ф1–Ф4, F5 — АП2, F6 — <code>*</code>/<code>:</code>,
             F7 — <code>@</code>/<code>Ю</code>, F8 — домой, F9 — очистка, F10 — РУС/ЛАТ.</p>
             <p>Загрузка файлов: кнопка «Открыть файл» или перетаскивание на страницу.
-            Лента: в мониторе наберите латинскую <code>I 0000</code> (режим ЛАТ), Enter, затем запустите кассету.</p>
+            Лента: «Пуск», затем латинская <code>I</code> и Enter. После загрузки
+            монитор печатает start, end и сумму; нажмите «Запустить» или наберите
+            <code>G</code> и start (например, <code>G 1100</code>).</p>
           </div>
         </details>
         <input class="file-input" type="file" accept=".rk,.rkr,.gam,.bin" hidden />
@@ -149,6 +164,7 @@ export class App {
     this.fileInput = this.root.querySelector<HTMLInputElement>(".file-input")!;
     this.tapeSelect = this.root.querySelector<HTMLSelectElement>("[data-tape-select]")!;
     this.tapeStatusEl = this.root.querySelector<HTMLElement>("[data-tape-status]")!;
+    this.runButton = this.root.querySelector<HTMLButtonElement>('[data-tape="run"]')!;
 
     this.root.querySelector<HTMLButtonElement>('[data-action="reset"]')!.addEventListener("click", () => this.reset());
     this.root.querySelector<HTMLButtonElement>('[data-action="open"]')!.addEventListener("click", () => this.fileInput.click());
@@ -163,6 +179,7 @@ export class App {
     }
     this.root.querySelector<HTMLButtonElement>('[data-tape="insert"]')!.addEventListener("click", () => void this.insertTape());
     this.root.querySelector<HTMLButtonElement>('[data-tape="play"]')!.addEventListener("click", () => this.playTape());
+    this.runButton.addEventListener("click", () => this.runTapeProgram());
     this.root.querySelector<HTMLButtonElement>('[data-tape="stop"]')!.addEventListener("click", () => this.stopTape());
     this.root.querySelector<HTMLButtonElement>('[data-tape="rewind"]')!.addEventListener("click", () => this.rewindTape());
     window.addEventListener("dragover", (event) => event.preventDefault());
@@ -203,6 +220,8 @@ export class App {
       this.currentProgram = program;
       this.tapeRecorded = false;
       this.tapeArmed = false;
+      this.tapeWasPlaying = false;
+      this.runButton.disabled = true;
       this.machine.onBeforeStep = null;
       this.tape.stop();
       this.tape.rewind();
@@ -228,9 +247,11 @@ export class App {
   private reset(): void {
     if (!this.machine || !this.renderer) return;
     this.tapeArmed = false;
+    this.tapeWasPlaying = false;
     this.machine.onBeforeStep = null;
     this.tape.stop();
     this.tape.rewind();
+    this.runButton.disabled = true;
     this.machine.boot();
     this.accumulator = 0;
     this.renderer.draw(this.machine);
@@ -258,7 +279,10 @@ export class App {
       const edges = recordTape(this.rom, program);
       this.tape.loadEdges(edges);
       this.tapeRecorded = true;
+      this.tapeProgram = program;
       this.tapeArmed = false;
+      this.tapeWasPlaying = false;
+      this.runButton.disabled = true;
       if (this.machine) this.machine.onBeforeStep = null;
       this.setTapeStatus(`Кассета: ${program.name}. Нажмите «Пуск», затем I и Enter.`);
     } catch (error) {
@@ -275,6 +299,8 @@ export class App {
     this.tape.stop();
     this.tape.rewind();
     this.tapeArmed = true;
+    this.tapeWasPlaying = false;
+    this.runButton.disabled = true;
     this.canvas.focus();
     this.setTapeStatus("Ждём команду I и Enter…");
     const machine = this.machine;
@@ -283,22 +309,74 @@ export class App {
       this.tapeArmed = false;
       current.onBeforeStep = null;
       this.tape.play(current.ticks);
+      this.tapeWasPlaying = true;
       this.setTapeStatus("Лента играет.");
     };
   }
 
   private stopTape(): void {
     this.tapeArmed = false;
+    this.tapeWasPlaying = false;
     if (this.machine) this.machine.onBeforeStep = null;
     this.tape.stop();
+    this.runButton.disabled = true;
     this.setTapeStatus("Лента остановлена.");
   }
 
   private rewindTape(): void {
     this.tapeArmed = false;
+    this.tapeWasPlaying = false;
     if (this.machine) this.machine.onBeforeStep = null;
     this.tape.rewind();
+    this.runButton.disabled = true;
     this.setTapeStatus("Лента в начале.");
+  }
+
+  private runTapeProgram(): void {
+    if (!this.machine || !this.tapeProgram) return;
+    const address = this.tapeProgram.entry & 0xffff;
+    const command = `G ${address.toString(16).toUpperCase().padStart(4, "0")}`;
+    this.setTapeStatus(`Запуск: ${command}.`);
+    this.typeKeys(command);
+  }
+
+  private typeKeys(text: string): void {
+    const codes: string[] = [];
+    for (const char of text) {
+      const code = keyCodeFor(char);
+      if (code) codes.push(code);
+    }
+    this.canvas.focus();
+    let index = 0;
+    const next = () => {
+      if (index >= codes.length) return;
+      const code = codes[index++];
+      this.machine?.keyboard.keyDown(code);
+      setTimeout(() => {
+        this.machine?.keyboard.keyUp(code);
+        setTimeout(next, 70);
+      }, 70);
+    };
+    next();
+  }
+
+  private serviceTapeEnd(): void {
+    if (!this.machine || !this.tapeWasPlaying || !this.tape.isFinished(this.machine.ticks)) return;
+    this.tape.stop();
+    this.tapeWasPlaying = false;
+    const failed = this.machine.screen().cells.some((cell) => cell.char === 0x3f);
+    if (failed) {
+      this.runButton.disabled = true;
+      this.setTapeStatus("Лента прочитана, но монитор сообщил об ошибке. Проверьте кассету и повторите.");
+      return;
+    }
+    if (this.tapeProgram) {
+      const start = this.tapeProgram.start.toString(16).toUpperCase().padStart(4, "0");
+      const end = this.tapeProgram.end.toString(16).toUpperCase().padStart(4, "0");
+      const sum = rk86Checksum(this.tapeProgram.data).toString(16).toUpperCase().padStart(4, "0");
+      this.runButton.disabled = false;
+      this.setTapeStatus(`Загружено: ${start}–${end}, сумма ${sum}. Нажмите «Запустить».`);
+    }
   }
 
   private setTapeStatus(text: string): void {
@@ -336,6 +414,7 @@ export class App {
       if (budget <= 0) return;
 
       this.machine.runTicks(Math.floor(budget));
+      this.serviceTapeEnd();
       this.renderer.draw(this.machine);
       this.updateState();
     };
